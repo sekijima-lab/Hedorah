@@ -1,6 +1,7 @@
 outputs/*
 .ipynb_checkpoints/*
 ckpt/*
+!ckpt/model-ep100.pth
 */__pycache__/*
 data*/*
 *.job.sh.*
