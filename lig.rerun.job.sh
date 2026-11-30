@@ -21,6 +21,11 @@
 # Results are written to $REL_ROOT/<target>_<reward>/data<task id>/, where
 # REL_ROOT is a path relative to this repository. It defaults to a directory
 # outside the repository so that run output is never committed here.
+#
+#   qsub -v LOAD_TREE=False lig.rerun.job.sh 3zos sigmoid   # day 1
+#   qsub -v LOAD_TREE=True  lig.rerun.job.sh 3zos sigmoid   # days 2 and 3
+#
+# Leaving LOAD_TREE unset decides it from whether a saved tree is present.
 
 REL_ROOT=${REL_ROOT:-/../mermaid/rerun}
 
@@ -58,11 +63,15 @@ if [ ! -d "$DATA_DIR" ]; then
     echo "Created $DATA_DIR"
 fi
 
-# Continue a search only when a saved tree is present.
-if [ -n "$(ls -A "$DATA_DIR/output/tree_save" 2>/dev/null)" ]; then
-    LOAD_TREE=True
-else
-    LOAD_TREE=False
+# Day 1 starts a fresh search, later submissions continue it. Set LOAD_TREE
+# explicitly (False on the first day, True afterwards) or leave it unset to
+# decide from whether a saved tree is present.
+if [ -z "${LOAD_TREE:-}" ]; then
+    if [ -n "$(ls -A "$DATA_DIR/output/tree_save" 2>/dev/null)" ]; then
+        LOAD_TREE=True
+    else
+        LOAD_TREE=False
+    fi
 fi
 
 echo "target=$TARGET reward=$DOCK task=$TASK isLoadTree=$LOAD_TREE limit=${TLIMIT}s"

@@ -616,6 +616,8 @@ class ParseParetoSelectMCTS(MCTS):
         self.set_repnode(rep_file=rep_file)
         elapsed_time = 0
         one_epoch_time = 0
+        iteration = 0
+        save_every = 100
         while elapsed_time + one_epoch_time < time_limit_sec:
             time_begin = time.time()
             print(f"--- elapsed:{elapsed_time}\tremain:{time_limit_sec - elapsed_time} ---")
@@ -630,9 +632,14 @@ class ParseParetoSelectMCTS(MCTS):
             if len(self.next_token) != 0:
                 self.simulate()
                 self.backprop()
-            self.save_tree(hydra.utils.get_original_cwd()+self.Config["mcts"]["data_dir"])
+            # Writing the whole tree on every iteration is costly once the tree
+            # is large, so checkpoint periodically and once more at the end.
+            iteration += 1
+            if iteration % save_every == 0:
+                self.save_tree(hydra.utils.get_original_cwd()+self.Config["mcts"]["data_dir"])
             elapsed_time = time.time() - start_time
             one_epoch_time = max(time.time() - time_begin, one_epoch_time)
+        self.save_tree(hydra.utils.get_original_cwd()+self.Config["mcts"]["data_dir"])
         self.pareto.save_pareto(hydra.utils.get_original_cwd()+self.Config["mcts"]["data_dir"])
 
     def set_repnode(self, rep_file=None):
@@ -665,8 +672,8 @@ class ParseParetoSelectMCTS(MCTS):
         Return null
         """
         import shutil,os
-        shutil.rmtree(dir_path+"output/tree_save")
-        os.mkdir(dir_path+"output/tree_save")
+        shutil.rmtree(dir_path+"output/tree_save", ignore_errors=True)
+        os.makedirs(dir_path+"output/tree_save", exist_ok=True)
         for i in range(len(self.root.children)):
             stack = []
             stack.extend(self.root.children[i].children)
@@ -711,11 +718,13 @@ class ParseParetoSelectMCTS(MCTS):
             df["Rollout_SMILES"] = rollout_smiles
             df["Rollout_Score"] = rollout_score
             df["Token"] = tokens
-            df["c"] = c_s
+            # Column "C", not "c": load_tree reads df["C"], and the exploration
+            # constant it carries is used by Node._calc_UCB.
+            df["C"] = c_s
             df["depth"] = depths
             df["visit"] = visits
 
-            #df.to_csv(dir_path+f"./output/tree_save/tree{i}.csv", index=False, quoting=csv.QUOTE_NONNUMERIC)
+            df.to_csv(dir_path+f"./output/tree_save/tree{i}.csv", index=False, quoting=csv.QUOTE_NONNUMERIC)
         """ stack = []
         stack.extend(self.root.children)
         sc = ""
