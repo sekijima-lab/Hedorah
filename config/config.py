@@ -45,7 +45,10 @@ class TrainConfig:
 @dataclass
 class MCTSConfig:
     n_step: int = 1000
-    n_iter: int = 3
+    # One search, as in the experiments reported in the paper. Values > 1 chain
+    # several searches, restarting from the greatest hypervolume contributor;
+    # that behaviour was added after the published experiments.
+    n_iter: int = 1
     seq_len: int = 25
     in_smiles_file: str = "/Data/input/init_smiles.smi" #TODO: merge to data_dir
     rep_file: str = ""

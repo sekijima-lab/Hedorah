@@ -345,9 +345,6 @@ class ParseParetoSelectMCTS(MCTS):
         self.Config = Config
         self.root = RootNode(c=1/np.sqrt(2), cfg = instantiate(Config))
         self.sascore_threshold = Config["mcts"]["sascore_threshold"]
-        self.tanimoto_threshold = Config["mcts"]["tanimoto_threshold"]
-        self.init_fp = AllChem.GetMorganFingerprintAsBitVect(Chem.MolFromSmiles(init_smiles),2,2048)
-        self.base_fp = AllChem.GetMorganFingerprintAsBitVect(Chem.MolFromSmiles(init_smiles),2,2048)
 
     def select(self):
         """
@@ -424,22 +421,11 @@ class ParseParetoSelectMCTS(MCTS):
             else:
                 smiles_concat = Chem.MolToSmiles(mol)
             sascore = calculateScore(mol)
-            
-            mid = self.current_node.parent.rollout_result[-2]
-            if mid in 'None':
-                parent_fp = self.init_fp
-            else:
-                parent_smiles_concat = pref + trans_infix_ringnumber(pref,mid) + suf
-                parent_mol = Chem.MolFromSmiles(parent_smiles_concat)
-                if not isinstance(parent_mol, Chem.rdchem.Mol):
-                    #self.next_token[list(self.next_token.keys())[i]] = [-1 for r in range(len(self.Reward))]
-                    return
-                parent_fp = AllChem.GetMorganFingerprintAsBitVect(parent_mol,2,2048)
-            fp = AllChem.GetMorganFingerprintAsBitVect(mol,2,2048)
-            #tanimoto = Chem.DataStructs.TanimotoSimilarity(fp,self.init_fp)
-            tanimoto = Chem.DataStructs.TanimotoSimilarity(fp,parent_fp)
-            print("[Debug]: L440: tanimoto sim: ",tanimoto)
-            if sascore <= self.sascore_threshold and tanimoto > self.tanimoto_threshold:
+            # The SA score cutoff is the only filter applied before objective
+            # evaluation, as in the experiments reported in the paper. A later
+            # revision added a Tanimoto-similarity filter here; that behaviour is
+            # not the published one.
+            if sascore <= self.sascore_threshold:
                 scores = []
                 for reward in self.Reward:
                     scores.append(reward.reward(smiles_concat))
@@ -518,12 +504,10 @@ class ParseParetoSelectMCTS(MCTS):
                     mol = Chem.MolFromSmiles(smiles_concat)
                     if mol is None:
                         delKeyList.append(list(self.next_token.keys())[i])
-                        self.next_token[list(self.next_token.keys())[i]] = [-1 for r in range(len(self.Reward))]
                         continue
                     else:
                         smiles_concat = Chem.MolToSmiles(mol)
                     if not isinstance(smiles_concat, str):
-                        self.next_token[list(self.next_token.keys())[i]] = [-1 for r in range(len(self.Reward))]
                         continue
                     #score = self.Reward.reward(smiles_concat)
                     try:
@@ -533,33 +517,12 @@ class ParseParetoSelectMCTS(MCTS):
                         print(mol)
                         traceback.print_exc()
 
-                    #Ring Penalty bigger 7 atom
-                    ssr = Chem.GetSymmSSSR(mol)
-            
-
-                    mid = self.current_node.parent.rollout_result[-2]
-                    if mid in 'None':
-                        parent_fp = self.init_fp
-                    else:
-                        parent_smiles_concat = pref + trans_infix_ringnumber(pref,mid) + suf
-                        parent_mol = Chem.MolFromSmiles(parent_smiles_concat)
-                        if not isinstance(parent_mol, Chem.rdchem.Mol):
-                            self.next_token[list(self.next_token.keys())[i]] = [-1 for r in range(len(self.Reward))]
-                            continue
-                        parent_fp = AllChem.GetMorganFingerprintAsBitVect(parent_mol,2,2048)
-                    
-                    fp = AllChem.GetMorganFingerprintAsBitVect(mol,2,2048)
-                    #tanimoto = Chem.DataStructs.TanimotoSimilarity(fp,self.init_fp)
-                    tanimoto = Chem.DataStructs.TanimotoSimilarity(fp,parent_fp)
-                    print("[Debug]: L440: tanimoto sim: ",tanimoto)
-                    if np.any(np.array(list(map(len, ssr)))>=7):
-                        self.next_token[list(self.next_token.keys())[i]] = [-1 for r in range(len(self.Reward))]
-                        continue
+                    # As in the experiments reported in the paper, the SA score
+                    # cutoff is the only filter applied here. A later revision
+                    # added a ring-size penalty and a Tanimoto-similarity filter,
+                    # and marked rejected candidates with a -1 reward vector;
+                    # that behaviour is not the published one.
                     if sascore > self.sascore_threshold:
-                        self.next_token[list(self.next_token.keys())[i]] = [-1 for r in range(len(self.Reward))]
-                        continue
-                    if tanimoto < self.tanimoto_threshold:
-                        self.next_token[list(self.next_token.keys())[i]] = [-1 for r in range(len(self.Reward))]
                         continue
                     scores = []
                     for reward in self.Reward:
@@ -586,7 +549,6 @@ class ParseParetoSelectMCTS(MCTS):
                         self.n_valid += 1
                     else:
                         # print("NO", smiles_concat)
-                        self.next_token[list(self.next_token.keys())[i]] = [-1 for r in range(len(self.Reward))]
                         self.n_invalid += 1
             for key in delKeyList:
                 self.next_token.pop(key)
@@ -613,7 +575,7 @@ class ParseParetoSelectMCTS(MCTS):
         #print(f"[pdb]:{self.next_token.keys()}\t values:{self.next_token.values()}")
         if len(self.next_token) < 1:
             return
-        max_reward = list(np.mean(np.array(list(self.next_token.values())), axis=0)) # Changed to mean from max
+        max_reward = list(np.max(np.array(list(self.next_token.values())), axis=0)) # as used for the published experiments
         # self.max_score = max(self.max_score, max_reward)
         while self.current_node is not None:
             self.current_node.visit += 1
@@ -908,18 +870,20 @@ class Pareto():
                 - m: reward vector to decide dominated or not
 
             Return
-                - False: Dominated
-                - True: Non-dominated (in pareto front)
+                - True: Dominated
+                - False: Non-dominated
+
+            This is the test used for the experiments reported in the paper.
+            A later revision replaced np.any with np.all and inverted the
+            result; that behaviour is not the published one.
         """
         if len(self.front) == 0:
             return True
-        
+
         for p in self.front:
-            if np.all(np.array(p) < np.array(m)):
+            if np.any(np.array(p) < np.array(m)):
                 return True
-            if np.all(np.array(p) > np.array(m)):
-                return False
-        return True
+        return False
     
     def update(self, scores, compound, dataDir):
         """Update Pareto front with new compound

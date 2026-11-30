@@ -223,8 +223,10 @@ class SigmoidDockingReward(DockingReward):
 
     def __init__(self, cfg, *args, **kwargs):
         super().__init__(cfg)
-        __init_smi = cfg['mcts']['in_smiles_file']
-        self.threshold = self.dock(__init_smi)
+        # Threshold of the sigmoid transformation. Fixed at -5, as used for the
+        # experiments reported in the paper. A later revision derived it from the
+        # docking score of the input molecule; that behaviour is not the published one.
+        self.threshold = -5
 
     def _normalize(self, score:float)-> float:
         return 1 / (1+ np.exp(score - self.threshold))
