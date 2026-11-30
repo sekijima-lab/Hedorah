@@ -29,6 +29,12 @@
 
 REL_ROOT=${REL_ROOT:-/../mermaid/rerun}
 
+# Exploration constant of the tree policy. The paper writes the exploration
+# term as sqrt(c ln n_parent / n_s); the code computes UCB_C*sqrt(2 ln ...),
+# so UCB_C=1/sqrt(2) corresponds to c=1 and UCB_C=1 to c=2.
+UCB_C=${UCB_C:-0.7071067811865476}
+UCB_TAG=${UCB_TAG:-c$(printf '%s' "$UCB_C" | tr -d '.' | cut -c1-4)}
+
 TARGET=$1
 FUNC=$2
 TLIMIT=${3:-$((23*60*60 + 30*60))}
@@ -52,7 +58,7 @@ case "$FUNC" in
     *) usage ;;
 esac
 
-REL="${REL_ROOT}/${TARGET}_${FUNC}/data${TASK}"
+REL="${REL_ROOT}/${TARGET}_${FUNC}_${UCB_TAG}/data${TASK}"
 DATA_DIR="$(pwd)${REL}"
 
 # First submission: lay out the run directory from the template.
@@ -79,8 +85,14 @@ date
 
 source ~/.bashrc
 module load miniconda cuda/12.1
-eval "$(/apps/t4/rhel9/free/miniconda/26.9.3/bin/conda shell.bash hook)"
-conda activate mermaid-cuda121
+# Take conda from the module rather than a hard-coded path. The installed
+# version changes: the earlier scripts still pointed at 24.1.2, which is gone.
+eval "$(conda shell.bash hook)"
+conda activate "${CONDA_ENV:-mermaid-cuda121}" || exit 1
+# Two environments of this name exist, under big_shared and under
+# shared_space. Record which one was used.
+echo "conda env: $CONDA_PREFIX"
+python -c "import torch, rdkit; print('torch', torch.__version__, '/ rdkit', rdkit.__version__)" || exit 1
 
 python Generator/mcts.py \
     mcts.data_dir="${REL}/" \
@@ -90,6 +102,7 @@ python Generator/mcts.py \
     mcts.time_limit_sec=${TLIMIT} \
     mcts.n_iter=1 \
     mcts.seed=$((42 + TASK)) \
+    mcts.ucb_c=${UCB_C} \
     reward.reward_list="['${DOCK}', 'QED', 'Toxicity']" \
     reward.protein_name="${PROTEIN}" \
     reward.center="${CENTER}" \
