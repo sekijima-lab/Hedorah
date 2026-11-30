@@ -66,8 +66,7 @@ class Node:
             # before any visited sibling, as in the published experiments.
             ucb = [1e+6 for i in range(self.dimension)]
         else:
-            ucb = [win/self.visit + math.sqrt(2*math.log(self.visit)/ self.visit) for win in self.cum_score ]
-            #ucb = self.cum_score/self.visit + self.c*math.sqrt(2*math.log(self.parent.visit)/self.visit)
+            ucb = [win/self.visit + self.c*math.sqrt(2*math.log(self.parent.visit)/self.visit) for win in self.cum_score ]
         return ucb
 
     def select_children(self, pareto, cnf):
