@@ -63,6 +63,11 @@ class MCTSConfig:
     time_limit_sec: int = 10*60
     sascore_threshold: float = 3.5
     tanimoto_threshold: float = 0.0
+    # Seed for the random number generators of Python, NumPy and PyTorch.
+    # Token sampling during rollout and tie-breaking in node selection both draw
+    # from these, so a run is only reproducible if this is set. Use a different
+    # value for each independent run of the same setting.
+    seed: int = 42
 
 @dataclass
 class RewardConfig:

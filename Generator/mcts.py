@@ -1,5 +1,6 @@
 import sys
 import os
+import random
 sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
 
 import numpy as np
@@ -1034,6 +1035,15 @@ class Pareto():
 
 @hydra.main(config_path="../config/", config_name="config")
 def main(cfg: DictConfig):
+    """--- random seeds ---"""
+    seed = cfg["mcts"]["seed"]
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+    print(f"Random seed: {seed}")
+
     """--- constant ---"""
     vocab = VOCABULARY
 
